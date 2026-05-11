@@ -1,0 +1,1859 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>H-DBA — Hybrid Dynamic Bandwidth Allocation | Qiyosiy Tahlil</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f5f1e4;
+  --bg-2:#ebe6d2;
+  --surface:#fbf9f1;
+  --surface-2:#f0ebd9;
+  --border:#d9d1ba;
+  --border-bright:#b3a984;
+  --text:#1c2a1f;
+  --text-2:#4a5446;
+  --muted:#847d68;
+  --cyan:#2d6e3e;
+  --cyan-2:#1f4f2c;
+  --gold:#9b7d3a;
+  --sr:#a14a3c;
+  --cr:#b87333;
+  --pd:#5d6b3a;
+  --hdba:#2d6e3e;
+  --success:#3a7d44;
+  --danger:#a14a3c;
+  --display:'Bricolage Grotesque', serif;
+  --body:'Manrope', sans-serif;
+  --mono:'JetBrains Mono', monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:var(--body);
+  background:var(--bg);
+  color:var(--text);
+  line-height:1.6;
+  overflow-x:hidden;
+  position:relative;
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* Animated background */
+.bg-layer{
+  position:fixed;
+  inset:0;
+  pointer-events:none;
+  z-index:0;
+}
+.bg-grid{
+  background-image:
+    linear-gradient(rgba(45,110,62,0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(45,110,62,0.05) 1px, transparent 1px);
+  background-size: 60px 60px;
+  mask-image: radial-gradient(ellipse at center, black 30%, transparent 80%);
+}
+.bg-glow{
+  background:
+    radial-gradient(ellipse 1200px 800px at 15% 10%, rgba(45,110,62,0.10), transparent 60%),
+    radial-gradient(ellipse 900px 600px at 85% 60%, rgba(155,125,58,0.07), transparent 60%),
+    radial-gradient(ellipse 700px 500px at 50% 100%, rgba(93,107,58,0.07), transparent 60%);
+}
+.bg-noise{
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' /%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  opacity:0.07;
+  mix-blend-mode: multiply;
+}
+
+main{position:relative;z-index:1}
+
+.container{max-width:1280px;margin:0 auto;padding:0 32px}
+
+/* Top bar */
+.topbar{
+  position:fixed;
+  top:0;left:0;right:0;
+  z-index:100;
+  background:rgba(245,241,228,0.80);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-bottom:1px solid var(--border);
+  padding:14px 0;
+}
+.topbar-inner{
+  max-width:1280px;margin:0 auto;padding:0 32px;
+  display:flex;align-items:center;justify-content:space-between;
+  font-family:var(--mono);font-size:12px;
+}
+.topbar-left{display:flex;align-items:center;gap:14px;color:var(--text-2)}
+.topbar-logo{
+  width:28px;height:28px;border-radius:8px;
+  background: linear-gradient(135deg, var(--cyan), var(--cyan-2));
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--display);font-weight:800;font-size:13px;color:#fff;
+  box-shadow: 0 4px 16px rgba(45,110,62,0.30);
+}
+.topbar-nav{display:flex;gap:24px}
+.topbar-nav a{color:var(--text-2);text-decoration:none;transition:color .2s}
+.topbar-nav a:hover{color:var(--cyan)}
+@media (max-width:780px){.topbar-nav{display:none}}
+
+/* Hero */
+.hero{
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  padding: 120px 32px 80px;
+  position:relative;
+}
+.hero-inner{max-width:1280px;margin:0 auto;width:100%}
+.hero-badge{
+  display:inline-flex;align-items:center;gap:10px;
+  padding:8px 16px;
+  border:1px solid var(--border-bright);
+  border-radius:100px;
+  background:rgba(45,110,62,0.06);
+  font-family:var(--mono);font-size:11px;
+  letter-spacing:0.15em;color:var(--cyan);
+  text-transform:uppercase;
+  margin-bottom:32px;
+}
+.hero-badge::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:var(--cyan);
+  box-shadow:0 0 8px var(--cyan);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse{
+  0%,100%{opacity:1;transform:scale(1)}
+  50%{opacity:0.5;transform:scale(1.3)}
+}
+.hero-title{
+  font-family:var(--display);
+  font-size: clamp(64px, 14vw, 220px);
+  font-weight:800;
+  line-height:0.85;
+  letter-spacing:-0.04em;
+  margin-bottom:24px;
+  background: linear-gradient(180deg, #0a0d1c 0%, #6a6f82 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  position:relative;
+}
+.hero-title .accent{
+  background: linear-gradient(180deg, var(--cyan) 0%, var(--cyan-2) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.hero-sub{
+  font-family:var(--display);
+  font-size: clamp(20px, 2.5vw, 32px);
+  font-weight:500;
+  color:var(--text-2);
+  max-width:880px;
+  line-height:1.25;
+  margin-bottom:16px;
+  letter-spacing:-0.01em;
+}
+.hero-meta{
+  font-family:var(--mono);font-size:13px;
+  color:var(--muted);margin-bottom:64px;
+  display:flex;flex-wrap:wrap;gap:24px;
+}
+.hero-meta span{display:flex;align-items:center;gap:8px}
+.hero-meta span::before{
+  content:'';width:4px;height:4px;border-radius:50%;background:var(--muted);
+}
+
+.hero-stats{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:1px;
+  background:var(--border);
+  border:1px solid var(--border);
+  border-radius:24px;
+  overflow:hidden;
+  margin-bottom:40px;
+}
+@media (max-width:900px){.hero-stats{grid-template-columns:repeat(2,1fr)}}
+.stat-cell{
+  background:var(--surface);
+  padding:32px 28px;
+  position:relative;
+  overflow:hidden;
+}
+.stat-cell:hover{background:var(--surface-2)}
+.stat-cell .lbl{
+  font-family:var(--mono);font-size:10px;
+  text-transform:uppercase;letter-spacing:0.18em;
+  color:var(--muted);
+  margin-bottom:14px;
+}
+.stat-cell .val{
+  font-family:var(--display);
+  font-size:48px;font-weight:700;
+  line-height:1;
+  letter-spacing:-0.03em;
+  color:var(--cyan);
+}
+.stat-cell .val small{font-size:24px;color:var(--text-2);font-weight:500;margin-left:4px}
+.stat-cell .desc{
+  margin-top:10px;font-size:13px;color:var(--text-2);line-height:1.4;
+}
+
+/* PON Network animated SVG */
+.pon-viz{
+  margin-top:48px;
+  border:1px solid var(--border);
+  border-radius:24px;
+  padding:32px;
+  background:var(--surface);
+  position:relative;
+  overflow:hidden;
+  box-shadow: 0 6px 30px rgba(15, 20, 36, 0.04);
+}
+.pon-viz::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;
+  background:linear-gradient(90deg, transparent, var(--cyan), transparent);
+  opacity:0.5;
+}
+.pon-viz h3{
+  font-family:var(--mono);font-size:11px;letter-spacing:0.2em;
+  color:var(--muted);text-transform:uppercase;margin-bottom:20px;
+}
+
+/* Section */
+section{
+  padding: 100px 32px;
+  position:relative;
+}
+.section-inner{max-width:1280px;margin:0 auto}
+.section-tag{
+  font-family:var(--mono);font-size:11px;
+  letter-spacing:0.2em;text-transform:uppercase;
+  color:var(--cyan);margin-bottom:14px;
+  display:flex;align-items:center;gap:12px;
+}
+.section-tag::before{
+  content:'';width:32px;height:1px;background:var(--cyan);
+}
+.section-title{
+  font-family:var(--display);
+  font-size: clamp(36px, 5vw, 64px);
+  font-weight:700;
+  line-height:1;
+  letter-spacing:-0.03em;
+  margin-bottom:24px;
+  max-width:1000px;
+}
+.section-title em{font-style:italic;color:var(--cyan);font-weight:500}
+.section-lead{
+  font-size:18px;color:var(--text-2);max-width:780px;margin-bottom:64px;
+}
+
+/* Problem cards */
+.problem-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:24px;
+}
+@media (max-width:900px){.problem-grid{grid-template-columns:1fr}}
+
+.problem-card{
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:32px;
+  background:var(--surface);
+  position:relative;
+  overflow:hidden;
+  transition:transform .3s, border-color .3s, box-shadow .3s;
+  box-shadow: 0 4px 16px rgba(15,20,36,0.03);
+}
+.problem-card:hover{
+  transform:translateY(-4px);
+  border-color:var(--border-bright);
+  box-shadow: 0 12px 32px rgba(15,20,36,0.08);
+}
+.problem-card .pnum{
+  font-family:var(--display);
+  font-size:90px;font-weight:800;
+  line-height:0.8;
+  letter-spacing:-0.05em;
+  color:transparent;
+  -webkit-text-stroke: 1.5px var(--border-bright);
+  margin-bottom:16px;
+  display:block;
+}
+.problem-card[data-algo="SR"] .pnum{color:transparent;-webkit-text-stroke:1.5px var(--sr);opacity:0.5}
+.problem-card[data-algo="CR"] .pnum{color:transparent;-webkit-text-stroke:1.5px var(--cr);opacity:0.5}
+.problem-card[data-algo="PD"] .pnum{color:transparent;-webkit-text-stroke:1.5px var(--pd);opacity:0.5}
+.problem-card h3{
+  font-family:var(--display);
+  font-size:22px;font-weight:600;
+  margin-bottom:12px;
+  letter-spacing:-0.01em;
+}
+.problem-card p{color:var(--text-2);font-size:15px;margin-bottom:20px;line-height:1.55}
+.problem-tag{
+  display:inline-flex;align-items:center;
+  font-family:var(--mono);font-size:11px;
+  padding:6px 12px;border-radius:6px;
+  letter-spacing:0.08em;
+}
+.problem-card[data-algo="SR"] .problem-tag{background:rgba(161,74,60,0.10);color:var(--sr)}
+.problem-card[data-algo="CR"] .problem-tag{background:rgba(184,115,51,0.10);color:var(--cr)}
+.problem-card[data-algo="PD"] .problem-tag{background:rgba(93,107,58,0.10);color:var(--pd)}
+
+/* H-DBA Solution formula */
+.solution-box{
+  border:1px solid var(--border-bright);
+  border-radius:24px;
+  padding:48px;
+  background:
+    radial-gradient(ellipse 600px 400px at 50% 0%, rgba(45,110,62,0.06), transparent 70%),
+    var(--surface);
+  position:relative;
+  overflow:hidden;
+  box-shadow: 0 8px 40px rgba(15,20,36,0.05);
+}
+.solution-box::before{
+  content:'';
+  position:absolute;top:-1px;left:50%;transform:translateX(-50%);
+  width:60%;height:2px;
+  background:linear-gradient(90deg, transparent, var(--cyan), transparent);
+  filter:blur(1px);
+}
+.formula-label{
+  font-family:var(--mono);font-size:11px;
+  text-transform:uppercase;letter-spacing:0.2em;
+  color:var(--cyan);margin-bottom:24px;
+}
+.formula{
+  font-family:var(--mono);
+  font-size: clamp(18px, 2.5vw, 32px);
+  font-weight:500;
+  text-align:center;
+  padding:32px 24px;
+  background:rgba(45,110,62,0.05);
+  border-radius:16px;
+  border:1px dashed rgba(45,110,62,0.3);
+  margin-bottom:24px;
+  letter-spacing:-0.01em;
+  overflow-x:auto;
+}
+.formula .sr-color{color:var(--sr)}
+.formula .pd-color{color:var(--pd)}
+.formula .var{color:var(--cyan)}
+.formula sub{font-size:0.65em}
+.formula-desc{
+  display:grid;grid-template-columns:repeat(2,1fr);gap:24px;
+  font-size:15px;color:var(--text-2);
+}
+@media (max-width:780px){.formula-desc{grid-template-columns:1fr}}
+.formula-desc strong{color:var(--text);display:block;margin-bottom:6px;font-weight:600}
+.formula-desc .item{padding:16px;background:var(--surface-2);border-radius:12px;border:1px solid var(--border)}
+
+/* Algorithm cards */
+.algo-grid{
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:16px;
+  margin-top:48px;
+}
+@media (max-width:1100px){.algo-grid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:600px){.algo-grid{grid-template-columns:1fr}}
+
+.algo-card{
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:28px 24px;
+  background:var(--surface);
+  position:relative;
+  transition:all .3s;
+  box-shadow: 0 4px 14px rgba(15,20,36,0.04);
+}
+.algo-card:hover{transform:translateY(-6px);border-color:var(--border-bright);box-shadow: 0 14px 32px rgba(15,20,36,0.10)}
+.algo-card[data-algo="HDBA"]{
+  border:1.5px solid rgba(45,110,62,0.4);
+  background:
+    radial-gradient(ellipse 200px 200px at 50% 0%, rgba(45,110,62,0.08), transparent 70%),
+    var(--surface);
+  box-shadow: 0 12px 40px rgba(45,110,62,0.15);
+}
+.algo-card .crown{
+  position:absolute;top:-12px;right:24px;
+  background:linear-gradient(135deg, #b8943f, #7d6429);
+  color:#fff;font-family:var(--mono);
+  padding:5px 12px;border-radius:8px;
+  font-size:10px;font-weight:700;
+  letter-spacing:0.12em;
+  box-shadow:0 6px 16px rgba(155,125,58,0.35);
+}
+.algo-head{
+  display:flex;align-items:center;gap:12px;margin-bottom:20px;
+  padding-bottom:20px;border-bottom:1px solid var(--border);
+}
+.algo-dot{
+  width:14px;height:14px;border-radius:50%;
+}
+.algo-card[data-algo="SR"] .algo-dot{background:var(--sr);color:var(--sr)}
+.algo-card[data-algo="CR"] .algo-dot{background:var(--cr);color:var(--cr)}
+.algo-card[data-algo="PD"] .algo-dot{background:var(--pd);color:var(--pd)}
+.algo-card[data-algo="HDBA"] .algo-dot{background:var(--cyan);color:var(--cyan)}
+
+.algo-name{font-family:var(--display);font-size:22px;font-weight:700;letter-spacing:-0.02em}
+.algo-full{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:0.05em}
+
+.algo-metric{
+  display:flex;justify-content:space-between;align-items:baseline;
+  padding:10px 0;
+  border-bottom:1px dashed var(--border);
+}
+.algo-metric:last-child{border:none}
+.algo-metric .k{font-size:12px;color:var(--muted);font-family:var(--mono);letter-spacing:0.04em}
+.algo-metric .v{font-family:var(--display);font-size:16px;font-weight:600}
+.algo-card[data-algo="HDBA"] .algo-metric .v{color:var(--cyan)}
+
+.algo-foot{
+  margin-top:18px;
+  padding-top:16px;border-top:1px solid var(--border);
+  font-size:13px;color:var(--text-2);line-height:1.5;
+}
+
+/* Charts */
+.charts-grid{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:24px;
+}
+@media (max-width:900px){.charts-grid{grid-template-columns:1fr}}
+
+.chart-card{
+  border:1px solid var(--border);
+  border-radius:20px;
+  background:var(--surface);
+  padding:32px;
+  position:relative;
+  overflow:hidden;
+  box-shadow: 0 4px 16px rgba(15,20,36,0.04);
+}
+.chart-card.wide{grid-column:1/-1}
+.chart-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  margin-bottom:24px;
+  gap:16px;flex-wrap:wrap;
+}
+.chart-head h3{
+  font-family:var(--display);
+  font-size:22px;font-weight:600;
+  letter-spacing:-0.01em;
+  margin-bottom:4px;
+}
+.chart-head .chart-sub{
+  font-family:var(--mono);font-size:11px;color:var(--muted);
+  letter-spacing:0.1em;text-transform:uppercase;
+}
+.chart-tag{
+  font-family:var(--mono);font-size:10px;
+  padding:5px 10px;border-radius:6px;
+  background:rgba(58,125,68,0.10);color:var(--success);
+  letter-spacing:0.08em;text-transform:uppercase;
+  white-space:nowrap;
+  font-weight:600;
+}
+.chart-tag.warn{background:rgba(155,125,58,0.12);color:var(--gold)}
+.chart-tag.cyan{background:rgba(45,110,62,0.10);color:var(--cyan)}
+
+.chart-canvas-wrap{
+  position:relative;
+  height:340px;
+}
+.chart-canvas-wrap.tall{height:380px}
+
+.chart-insight{
+  margin-top:20px;
+  padding:14px 16px;
+  background: rgba(45,110,62,0.06);
+  border-left:3px solid var(--cyan);
+  border-radius:0 8px 8px 0;
+  font-size:14px;
+  color:var(--text-2);
+}
+.chart-insight strong{color:var(--cyan);font-weight:600}
+
+/* QoS */
+.qos-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:20px;
+}
+@media (max-width:900px){.qos-grid{grid-template-columns:1fr}}
+
+.qos-card{
+  border:1px solid var(--border);
+  border-radius:18px;
+  padding:28px;
+  background:var(--surface);
+  box-shadow: 0 4px 16px rgba(15,20,36,0.04);
+}
+.qos-card-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:20px;
+}
+.qos-icon{
+  width:44px;height:44px;border-radius:12px;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(45,110,62,0.10);
+}
+.qos-icon svg{width:22px;height:22px;stroke:var(--cyan);fill:none;stroke-width:1.8}
+.qos-req{
+  font-family:var(--mono);font-size:11px;
+  padding:4px 10px;background:var(--surface-2);border-radius:6px;color:var(--text-2);
+  border:1px solid var(--border);
+}
+.qos-name{font-family:var(--display);font-size:22px;font-weight:600;margin-bottom:6px;letter-spacing:-0.01em}
+.qos-tcont{font-family:var(--mono);font-size:11px;color:var(--muted);margin-bottom:24px;letter-spacing:0.08em}
+.qos-results .qos-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 0;border-bottom:1px dashed var(--border);
+  font-size:14px;
+}
+.qos-results .qos-row:last-child{border:none}
+.qos-results .qos-algo{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;color:var(--text-2);letter-spacing:0.04em}
+.qos-results .qos-algo .dot{width:8px;height:8px;border-radius:50%}
+.qos-results .qos-val{font-family:var(--display);font-size:16px;font-weight:600}
+.qos-pass{color:var(--success)}
+.qos-fail{color:var(--danger);text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:rgba(161,74,60,0.5)}
+.qos-winner{color:var(--cyan);font-weight:700}
+
+/* Big comparison table */
+.compare-table-wrap{
+  border:1px solid var(--border);
+  border-radius:20px;
+  overflow:hidden;
+  background:var(--surface);
+  box-shadow: 0 6px 30px rgba(15,20,36,0.05);
+}
+.compare-table{
+  width:100%;
+  border-collapse:collapse;
+  font-size:14px;
+}
+.compare-table th,
+.compare-table td{
+  padding:18px 20px;
+  text-align:left;
+  border-bottom:1px solid var(--border);
+}
+.compare-table thead th{
+  background:var(--surface-2);
+  font-family:var(--mono);
+  font-size:11px;
+  letter-spacing:0.12em;
+  text-transform:uppercase;
+  color:var(--text-2);
+  font-weight:600;
+}
+.compare-table thead th.col-hdba{
+  color:var(--cyan);
+  background:rgba(45,110,62,0.08);
+  position:relative;
+}
+.compare-table thead th.col-hdba::after{
+  content:'★ G\'OLIB';
+  display:block;
+  font-size:9px;
+  color:var(--gold);
+  letter-spacing:0.15em;
+  margin-top:3px;
+}
+.compare-table tbody tr:hover{background:var(--surface-2)}
+.compare-table tbody td:first-child{
+  font-weight:600;
+  color:var(--text);
+  font-size:14px;
+}
+.compare-table td.col-hdba{
+  font-family:var(--display);
+  font-weight:700;
+  color:var(--cyan);
+  background:rgba(45,110,62,0.04);
+  font-size:15px;
+}
+.compare-table tbody tr:last-child td{border-bottom:none}
+.compare-table tbody tr:last-child{
+  background:rgba(45,110,62,0.06);
+}
+.compare-table tbody tr:last-child td{font-family:var(--display);font-weight:700;font-size:15px}
+@media (max-width:780px){
+  .compare-table{font-size:12px}
+  .compare-table th,.compare-table td{padding:12px 10px}
+}
+
+/* Burst recovery animation */
+.burst-card{
+  display:grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap:24px;
+}
+@media (max-width:1000px){.burst-card{grid-template-columns:1fr}}
+.burst-stats{
+  display:flex;flex-direction:column;gap:14px;
+}
+.burst-stat-card{
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:20px;
+  background:var(--surface);
+  box-shadow: 0 4px 14px rgba(15,20,36,0.04);
+}
+.burst-stat-card.winner{
+  border-color:rgba(45,110,62,0.4);
+  background: linear-gradient(135deg, var(--surface), rgba(45,110,62,0.05));
+  box-shadow: 0 6px 22px rgba(45,110,62,0.10);
+}
+.burst-stat-card .label{
+  font-family:var(--mono);font-size:11px;
+  color:var(--muted);text-transform:uppercase;
+  letter-spacing:0.12em;margin-bottom:12px;
+}
+.burst-stat-card .row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:6px 0;font-size:14px;
+}
+.burst-stat-card .row .algo-tag{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:12px;color:var(--text-2)}
+.burst-stat-card .row .algo-tag .dot{width:8px;height:8px;border-radius:50%}
+.burst-stat-card .row .val{font-family:var(--display);font-weight:600}
+.burst-stat-card .row.h-row .val{color:var(--cyan);font-weight:700}
+
+/* Conclusion */
+.conclusion{
+  border:1px solid var(--border-bright);
+  border-radius:32px;
+  padding:64px 48px;
+  background: linear-gradient(180deg, var(--surface) 0%, var(--bg-2) 100%);
+  position:relative;
+  overflow:hidden;
+  box-shadow: 0 12px 60px rgba(15,20,36,0.06);
+}
+.conclusion::before{
+  content:'H-DBA';
+  position:absolute;
+  bottom:-40px;right:-30px;
+  font-family:var(--display);
+  font-size:280px;font-weight:800;
+  letter-spacing:-0.05em;
+  color:transparent;
+  -webkit-text-stroke: 1.5px rgba(45,110,62,0.10);
+  pointer-events:none;
+  line-height:0.8;
+}
+.checklist{
+  list-style:none;
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:18px 32px;
+  margin-top:32px;
+  position:relative;
+  z-index:1;
+}
+@media (max-width:780px){.checklist{grid-template-columns:1fr}}
+.checklist li{
+  display:flex;gap:14px;
+  font-size:15px;line-height:1.55;color:var(--text-2);
+}
+.checklist .check{
+  flex-shrink:0;
+  width:24px;height:24px;
+  border-radius:50%;
+  background:rgba(45,110,62,0.10);
+  border:1px solid rgba(45,110,62,0.35);
+  display:flex;align-items:center;justify-content:center;
+  margin-top:2px;
+}
+.checklist .check svg{width:12px;height:12px;stroke:var(--cyan);fill:none;stroke-width:3}
+.checklist li strong{color:var(--text);display:block;margin-bottom:2px;font-weight:600}
+
+/* Footer */
+footer{
+  border-top:1px solid var(--border);
+  padding:40px 32px;
+  margin-top:40px;
+  position:relative;
+}
+.footer-inner{
+  max-width:1280px;margin:0 auto;
+  display:flex;justify-content:space-between;align-items:center;
+  flex-wrap:wrap;gap:16px;
+  font-family:var(--mono);font-size:12px;color:var(--muted);
+}
+
+/* Scroll reveal */
+.reveal{
+  opacity:0;
+  transform:translateY(40px);
+  transition:opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1);
+}
+.reveal.visible{opacity:1;transform:translateY(0)}
+
+/* Live simulation widget */
+.live-sim{
+  border:1px solid var(--border);
+  border-radius:20px;
+  background:var(--surface);
+  padding:32px;
+  margin-top:48px;
+  box-shadow: 0 6px 26px rgba(15,20,36,0.05);
+}
+.sim-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px;flex-wrap:wrap;gap:12px}
+.sim-bars{
+  display:flex;align-items:flex-end;
+  gap:8px;
+  height:200px;
+  padding:16px;
+  background:var(--bg-2);
+  border-radius:14px;
+  border:1px solid var(--border);
+}
+.sim-bar{
+  flex:1;
+  background: linear-gradient(180deg, var(--cyan), var(--cyan-2));
+  border-radius:6px 6px 2px 2px;
+  position:relative;
+  transition: height .35s cubic-bezier(.4,0,.2,1);
+  min-height:6px;
+  box-shadow: 0 -2px 6px rgba(45,110,62,0.25) inset;
+}
+.sim-bar.burst{
+  background: linear-gradient(180deg, #c08940, #7d6429);
+  box-shadow: 0 -2px 6px rgba(155,125,58,0.3) inset;
+}
+.sim-controls{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.sim-btn{
+  font-family:var(--mono);font-size:12px;
+  padding:8px 16px;
+  border-radius:8px;
+  border:1px solid var(--border-bright);
+  background:var(--surface);
+  color:var(--text);
+  cursor:pointer;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  transition:all .2s;
+  font-weight:500;
+}
+.sim-btn:hover{background:var(--surface-2);border-color:var(--cyan);color:var(--cyan)}
+.sim-btn.primary{background:var(--cyan);color:#fff;border-color:var(--cyan);font-weight:700;box-shadow: 0 4px 14px rgba(45,110,62,0.25)}
+.sim-btn.primary:hover{background:var(--cyan-2);border-color:var(--cyan-2);color:#fff}
+
+.sim-readouts{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px;
+}
+@media (max-width:700px){.sim-readouts{grid-template-columns:repeat(2,1fr)}}
+.sim-readout{
+  padding:14px;border:1px solid var(--border);border-radius:10px;
+  background:var(--bg-2);
+}
+.sim-readout .l{font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:0.12em;margin-bottom:6px}
+.sim-readout .v{font-family:var(--display);font-size:24px;font-weight:700;color:var(--cyan)}
+
+/* Math equation block */
+.eqs{
+  display:flex;flex-direction:column;gap:14px;
+  margin-top:32px;
+  padding:24px;
+  background:var(--bg-2);
+  border-radius:14px;
+  border:1px solid var(--border);
+}
+.eqs .eq{
+  display:flex;align-items:baseline;gap:14px;
+  font-family:var(--mono);font-size:14px;
+  color:var(--text-2);
+  padding:6px 0;
+}
+.eqs .eq .num{
+  flex-shrink:0;
+  font-size:10px;color:var(--muted);
+  border:1px solid var(--border);
+  padding:2px 6px;border-radius:5px;
+}
+.eqs .eq .body{flex:1;color:var(--text)}
+.eqs .eq .desc{flex-basis:50%;color:var(--muted);font-family:var(--body);font-size:13px}
+@media (max-width:780px){.eqs .eq{flex-wrap:wrap}}
+
+/* Hero PON svg style */
+.pon-svg{width:100%;height:auto}
+.pon-svg .node{fill:var(--surface-2);stroke:var(--border-bright);stroke-width:1.5}
+.pon-svg .olt{fill:rgba(45,110,62,0.10);stroke:var(--cyan);stroke-width:2}
+.pon-svg .onu{fill:var(--surface);stroke:var(--border-bright);stroke-width:1.5}
+.pon-svg .label{font-family:var(--mono);font-size:11px;fill:var(--text-2)}
+.pon-svg .label-small{font-family:var(--mono);font-size:9px;fill:var(--muted)}
+.pon-svg .fiber{stroke:var(--border-bright);stroke-width:1;fill:none}
+.pon-svg .signal{stroke:var(--cyan);stroke-width:2;fill:none;stroke-dasharray:4 4;animation: dash 1s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-16}}
+
+/* Cycle indicator (the moving dots) */
+.pon-svg .pulse{fill:var(--cyan);filter: drop-shadow(0 0 3px rgba(45,110,62,0.6))}
+
+.divider{
+  height:1px;
+  background:linear-gradient(90deg, transparent, var(--border-bright), transparent);
+  margin:20px 0;
+}
+
+/* Tab buttons for scenarios */
+.scenario-tabs{
+  display:flex;gap:8px;margin-bottom:32px;flex-wrap:wrap;
+  padding:6px;background:var(--surface);border-radius:14px;
+  border:1px solid var(--border);
+  width:fit-content;
+}
+.scen-tab{
+  font-family:var(--mono);font-size:12px;
+  padding:10px 18px;
+  background:transparent;
+  color:var(--text-2);
+  border:none;
+  border-radius:9px;
+  cursor:pointer;
+  letter-spacing:0.06em;
+  transition:all .2s;
+}
+.scen-tab:hover{color:var(--text)}
+.scen-tab.active{
+  background:var(--cyan);color:#000;font-weight:700;
+}
+</style>
+</head>
+<body>
+
+<div class="bg-layer bg-glow"></div>
+<div class="bg-layer bg-grid"></div>
+<div class="bg-layer bg-noise"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <div class="topbar-logo">H</div>
+      <span>H-DBA / 3-BOB</span>
+    </div>
+    <nav class="topbar-nav">
+      <a href="#problem">Muammo</a>
+      <a href="#solution">Yechim</a>
+      <a href="#algorithms">Algoritmlar</a>
+      <a href="#results">Natijalar</a>
+      <a href="#conclusion">Xulosa</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-badge reveal">
+      <span>BOB 3 · ILMIY ISHLAB CHIQISH VA MODELLASHTIRISH</span>
+    </div>
+
+    <h1 class="hero-title reveal">
+      H-DBA<br>
+      <span class="accent">Bandwidth.</span>
+      <span style="opacity:0.4">qayta o'ylangan.</span>
+    </h1>
+
+    <p class="hero-sub reveal">
+      Hybrid Dynamic Bandwidth Allocation — XG-PON tarmoqlari uchun
+      SR, CR va PD algoritmlarning afzalliklarini birlashtirgan yangi avlod algoritmi.
+    </p>
+
+    <div class="hero-meta reveal">
+      <span>Toshkent Axborot Texnologiyalari Universiteti</span>
+      <span>Bitiruv Malakaviy Loyihasi</span>
+      <span>ITU-T G.9807 · XGS-PON 10 Gbit/s</span>
+    </div>
+
+    <div class="hero-stats reveal">
+      <div class="stat-cell">
+        <div class="lbl">Kechikish kamayishi</div>
+        <div class="val">−45<small>%</small></div>
+        <div class="desc">SR-DBA ga nisbatan 60% yuklamada</div>
+      </div>
+      <div class="stat-cell">
+        <div class="lbl">Burst javob tezligi</div>
+        <div class="val">2.5<small>×</small></div>
+        <div class="desc">~10 tsiklda tiklanish (vs. ~25)</div>
+      </div>
+      <div class="stat-cell">
+        <div class="lbl">Hisoblash murakkabligi</div>
+        <div class="val" style="font-size:32px;letter-spacing:-0.02em">O(N log N)</div>
+        <div class="desc">PD-DBA ning O(N²) o'rniga</div>
+      </div>
+      <div class="stat-cell">
+        <div class="lbl">ITU-T Y.1541 muvofiqligi</div>
+        <div class="val">100<small>%</small></div>
+        <div class="desc">VoIP · Video · Internet</div>
+      </div>
+    </div>
+
+    <!-- PON Topology Visualization -->
+    <div class="pon-viz reveal">
+      <h3>XG-PON TOPOLOGIYASI · LIVE</h3>
+      <svg class="pon-svg" viewBox="0 0 1200 280" xmlns="http://www.w3.org/2000/svg">
+        <!-- OLT -->
+        <rect class="olt" x="40" y="100" width="120" height="80" rx="10"/>
+        <text class="label" x="100" y="135" text-anchor="middle" fill="#2d6e3e">OLT</text>
+        <text class="label-small" x="100" y="155" text-anchor="middle">H-DBA</text>
+        <text class="label-small" x="100" y="170" text-anchor="middle">10 Gbit/s</text>
+
+        <!-- Splitter -->
+        <rect class="node" x="420" y="120" width="100" height="40" rx="6"/>
+        <text class="label-small" x="470" y="145" text-anchor="middle">1:16 SPLITTER</text>
+
+        <!-- Fiber OLT to Splitter -->
+        <line class="fiber" x1="160" y1="140" x2="420" y2="140"/>
+        <line class="signal" x1="160" y1="140" x2="420" y2="140"/>
+        <text class="label-small" x="285" y="132" text-anchor="middle">10 km · fiber</text>
+
+        <!-- ONU positions (16 of them in a grid right side) -->
+        <g id="onus"></g>
+
+        <!-- Fibers to ONUs -->
+        <g id="fibers"></g>
+
+        <text class="label-small" x="600" y="265" text-anchor="middle" style="fill:var(--muted)">125 μs tsikl · ON-OFF Pareto · T-CONT 1 + T-CONT 4</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<!-- PROBLEM -->
+<section id="problem">
+  <div class="section-inner">
+    <div class="section-tag reveal">3.1.1 · ILMIY ASOSLANISH</div>
+    <h2 class="section-title reveal">Mavjud algoritmlardagi <em>uchta</em> fundamental muammo.</h2>
+    <p class="section-lead reveal">
+      Ikkinchi bobdagi chuqur tahlil natijasida aniqlangan uchta asosiy muammo
+      H-DBA algoritmining loyiha asosini tashkil etadi.
+      Ushbu kamchiliklar real telekommunikatsiya tarmoqlarida ulardan foydalanishni cheklaydi.
+    </p>
+
+    <div class="problem-grid">
+
+      <div class="problem-card reveal" data-algo="SR">
+        <span class="pnum">01</span>
+        <h3>Signalizatsiya yuki</h3>
+        <p>SR-DBA da har bir ONU har tsiklda buffer holatini OLT ga yuborishi kerak. Bu upstream kanalning <strong style="color:var(--sr)">9–11%</strong> ini signalizatsiyaga sarflaydi. 16 dan ortiq ONU li tarmoqlarda kritik bo'lib qoladi.</p>
+        <span class="problem-tag">SR-DBA · STATUS REPORTING</span>
+      </div>
+
+      <div class="problem-card reveal" data-algo="CR">
+        <span class="pnum">02</span>
+        <h3>Sekin burst javobi</h3>
+        <p>CR-DBA trafik portlashini faqat <strong style="color:var(--cr)">3–5 tsikldan keyin</strong> sezadi. 125 μs tsikl davomiyligida bu <strong>375–625 μs</strong> kechikish — VoIP va real-vaqt video xizmatlar uchun haddan ortiq.</p>
+        <span class="problem-tag">CR-DBA · TRAFFIC MONITORING</span>
+      </div>
+
+      <div class="problem-card reveal" data-algo="PD">
+        <span class="pnum">03</span>
+        <h3>O(N²) murakkablik</h3>
+        <p>PD-DBA har tsiklda N×N matritsa hisoblashni talab etadi. <strong style="color:var(--pd)">N=64 da hisoblash vaqti ~16 barobar</strong> oshadi. Katta XG-PON tarmoqlarda real-vaqt ishlashni cheklaydi.</p>
+        <span class="problem-tag">PD-DBA · PREDICTION MATRIX</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SOLUTION -->
+<section id="solution">
+  <div class="section-inner">
+    <div class="section-tag reveal">3.1.2 · MATEMATIK MODEL</div>
+    <h2 class="section-title reveal">Yechim: <em>gibrid</em> yondashuv.</h2>
+    <p class="section-lead reveal">
+      H-DBA SR-DBA ning aniq bufer holatini va PD-DBA ning bashorat qobiliyatini
+      dinamik β koeffitsienti orqali tarmoq holatiga moslab birlashtiradi.
+    </p>
+
+    <div class="solution-box reveal">
+      <div class="formula-label">★ Asosiy grant formulasi</div>
+      <div class="formula">
+        G<sub>i</sub>(n+1) = <span class="var">β<sub>i</sub>(n)</span> · <span class="sr-color">G<sub>SR_i</sub>(n)</span> + (1 − <span class="var">β<sub>i</sub>(n)</span>) · <span class="pd-color">G<sub>PD_i</sub>(n)</span>
+      </div>
+      <div class="formula-desc">
+        <div class="item">
+          <strong style="color:var(--sr)">G<sub>SR</sub> — Status Reporting komponenti</strong>
+          Buferdagi aniq ma'lumotni hisobga olib darhol grant beradi. Yuklanish yuqori bo'lganda dominantroq.
+        </div>
+        <div class="item">
+          <strong style="color:var(--pd)">G<sub>PD</sub> — Prediction komponenti</strong>
+          EWMA filtri va burst marja bilan kelajak trafik talabni oldindan bashorat qiladi.
+        </div>
+        <div class="item">
+          <strong style="color:var(--cyan)">β — dinamik moslashuvchan koeffitsient</strong>
+          β = min(B<sub>i</sub>(n) / (BW<sub>avail</sub>/N), 1.0). Bufer to'lganda → SR rejimi, bo'sh bo'lganda → PD rejimi.
+        </div>
+        <div class="item">
+          <strong style="color:var(--gold)">γ — burst detektor parametri</strong>
+          Trafik 1.5× bashoratdan oshganda γ keskin oshadi → algoritm portlashga darhol javob beradi.
+        </div>
+      </div>
+
+      <div class="eqs">
+        <div class="eq">
+          <span class="num">2</span>
+          <span class="body">β<sub>i</sub>(n) = min( B<sub>i</sub>(n) / (BW<sub>avail</sub>/N), 1.0 )</span>
+          <span class="desc">Buffer to'liqlik darajasi asosida aralash koeffitsient</span>
+        </div>
+        <div class="eq">
+          <span class="num">3</span>
+          <span class="body">G<sub>SR_i</sub>(n) = min( B<sub>i</sub>(n) + OH, BW<sub>avail</sub>/N · 2.0 )</span>
+          <span class="desc">SR komponenti — bufer holatiga asoslangan aniq grant</span>
+        </div>
+        <div class="eq">
+          <span class="num">4</span>
+          <span class="body">G<sub>PD_i</sub>(n) = min( P̂<sub>i</sub>(n) · (1 + δ + γ<sub>i</sub>·0.15), BW<sub>avail</sub>/N · 2.0 )</span>
+          <span class="desc">PD komponenti — EWMA bashorat + burst marja</span>
+        </div>
+        <div class="eq">
+          <span class="num">5</span>
+          <span class="body">γ<sub>i</sub>(n+1) = min( γ<sub>i</sub>(n) + 0.25, 1.0 ) &nbsp; agar T<sub>i</sub>(n) > 1.5·P̂<sub>i</sub>(n)</span>
+          <span class="desc">Burst detektor — keskin oshish</span>
+        </div>
+        <div class="eq">
+          <span class="num">6</span>
+          <span class="body">α<sub>dyn_i</sub> = min( α₀ + γ<sub>i</sub>·0.15, 1.0 )</span>
+          <span class="desc">Moslashuvchan EWMA koeffitsienti</span>
+        </div>
+        <div class="eq">
+          <span class="num">7</span>
+          <span class="body">P̂<sub>i</sub>(n+1) = α<sub>dyn_i</sub>·T<sub>i</sub>(n) + (1−α<sub>dyn_i</sub>)·P̂<sub>i</sub>(n)</span>
+          <span class="desc">EWMA bashorat yangilash</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live simulation -->
+    <div class="live-sim reveal">
+      <div class="sim-head">
+        <div>
+          <h3 style="font-family:var(--display);font-size:22px;font-weight:600;letter-spacing:-0.01em">Live H-DBA simulyatsiya</h3>
+          <div class="chart-sub" style="margin-top:4px;font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:0.1em;text-transform:uppercase">16 ONU · 125μs tsikl · burst rejimi</div>
+        </div>
+        <div class="sim-controls">
+          <button class="sim-btn" id="simNormal">Normal</button>
+          <button class="sim-btn primary" id="simBurst">⚡ Burst yuborish</button>
+          <button class="sim-btn" id="simStop">Pauza</button>
+        </div>
+      </div>
+      <div class="sim-bars" id="simBars"></div>
+      <div class="sim-readouts">
+        <div class="sim-readout"><div class="l">O'rtacha grant</div><div class="v" id="rdAvg">—</div></div>
+        <div class="sim-readout"><div class="l">Buffer balans</div><div class="v" id="rdBuf">—</div></div>
+        <div class="sim-readout"><div class="l">Jain indeksi</div><div class="v" id="rdJain">—</div></div>
+        <div class="sim-readout"><div class="l">Tsikl</div><div class="v" id="rdCycle">—</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ALGORITHMS -->
+<section id="algorithms">
+  <div class="section-inner">
+    <div class="section-tag reveal">3.4.6 · QIYOSIY KARTOCHKALAR</div>
+    <h2 class="section-title reveal">4 algoritm. <em>Bitta g'olib.</em></h2>
+    <p class="section-lead reveal">
+      Har bir algoritm o'z kuchli tomonlariga ega — biroq H-DBA ulardan eng yaxshilarini tanlab,
+      kamchiliklarini bartaraf etgan holda yangi sifat darajasiga olib chiqadi.
+    </p>
+
+    <div class="algo-grid">
+
+      <div class="algo-card reveal" data-algo="SR">
+        <div class="algo-head">
+          <span class="algo-dot"></span>
+          <div>
+            <div class="algo-name">SR-DBA</div>
+            <div class="algo-full">Status Reporting</div>
+          </div>
+        </div>
+        <div class="algo-metric"><span class="k">Kechikish @ 80%</span><span class="v">7.51 ms</span></div>
+        <div class="algo-metric"><span class="k">Throughput @ 60%</span><span class="v">85.2%</span></div>
+        <div class="algo-metric"><span class="k">Paket yo'qotish @ 60%</span><span class="v">1.82%</span></div>
+        <div class="algo-metric"><span class="k">Signalizatsiya</span><span class="v">~10%</span></div>
+        <div class="algo-metric"><span class="k">Murakkablik</span><span class="v">O(N)</span></div>
+        <div class="algo-foot">Aniq ma'lumotga ega, lekin signalizatsiya yuki yuqori.</div>
+      </div>
+
+      <div class="algo-card reveal" data-algo="CR">
+        <div class="algo-head">
+          <span class="algo-dot"></span>
+          <div>
+            <div class="algo-name">CR-DBA</div>
+            <div class="algo-full">Cycle Report</div>
+          </div>
+        </div>
+        <div class="algo-metric"><span class="k">Kechikish @ 80%</span><span class="v">10.21 ms</span></div>
+        <div class="algo-metric"><span class="k">Throughput @ 60%</span><span class="v">80.3%</span></div>
+        <div class="algo-metric"><span class="k">Paket yo'qotish @ 60%</span><span class="v">3.15%</span></div>
+        <div class="algo-metric"><span class="k">Signalizatsiya</span><span class="v">~2%</span></div>
+        <div class="algo-metric"><span class="k">Murakkablik</span><span class="v">O(N)</span></div>
+        <div class="algo-foot">Past signalizatsiya, ammo burst javob tezligi yetishmaydi.</div>
+      </div>
+
+      <div class="algo-card reveal" data-algo="PD">
+        <div class="algo-head">
+          <span class="algo-dot"></span>
+          <div>
+            <div class="algo-name">PD-DBA</div>
+            <div class="algo-full">Predictive DBA</div>
+          </div>
+        </div>
+        <div class="algo-metric"><span class="k">Kechikish @ 80%</span><span class="v">5.80 ms</span></div>
+        <div class="algo-metric"><span class="k">Throughput @ 60%</span><span class="v">94.2%</span></div>
+        <div class="algo-metric"><span class="k">Paket yo'qotish @ 60%</span><span class="v">0.95%</span></div>
+        <div class="algo-metric"><span class="k">Signalizatsiya</span><span class="v">~2%</span></div>
+        <div class="algo-metric"><span class="k">Murakkablik</span><span class="v" style="color:var(--danger)">O(N²)</span></div>
+        <div class="algo-foot">Bashorat yaxshi, lekin katta tarmoqlarda sekin.</div>
+      </div>
+
+      <div class="algo-card reveal" data-algo="HDBA">
+        <span class="crown">★ G'OLIB</span>
+        <div class="algo-head">
+          <span class="algo-dot"></span>
+          <div>
+            <div class="algo-name">H-DBA</div>
+            <div class="algo-full">Hybrid DBA · YANGI</div>
+          </div>
+        </div>
+        <div class="algo-metric"><span class="k">Kechikish @ 80%</span><span class="v">5.10 ms</span></div>
+        <div class="algo-metric"><span class="k">Throughput @ 60%</span><span class="v">94.6%</span></div>
+        <div class="algo-metric"><span class="k">Paket yo'qotish @ 60%</span><span class="v">0.72%</span></div>
+        <div class="algo-metric"><span class="k">Signalizatsiya</span><span class="v">~3%</span></div>
+        <div class="algo-metric"><span class="k">Murakkablik</span><span class="v">O(N log N)</span></div>
+        <div class="algo-foot">SR + PD birlashtirilgan + dinamik β + burst detektor.</div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- RESULTS / CHARTS -->
+<section id="results">
+  <div class="section-inner">
+    <div class="section-tag reveal">3.4 · SIMULYATSIYA NATIJALARI</div>
+    <h2 class="section-title reveal">Raqamlar <em>aldamaydi.</em></h2>
+    <p class="section-lead reveal">
+      Python (3000 tsikl) va NS-3 (30 soniya) muhitlarida 5 ta mustaqil takrorlash bilan o'tkazilgan
+      keng simulyatsiya natijalari. Standart og'ish ±0.05 ms dan past — statistik ishonchli.
+    </p>
+
+    <div class="charts-grid">
+
+      <div class="chart-card reveal wide">
+        <div class="chart-head">
+          <div>
+            <h3>O'rtacha kechikish — barcha yuklanish darajalari</h3>
+            <div class="chart-sub">Tabel 3.6 · 20% → 100% load · ms</div>
+          </div>
+          <span class="chart-tag cyan">−45% vs SR-DBA</span>
+        </div>
+        <div class="chart-canvas-wrap tall"><canvas id="delayChart"></canvas></div>
+        <div class="chart-insight">
+          <strong>Kuzatuv:</strong> H-DBA barcha yuklanish darajalarida eng past kechikishni ta'minlaydi.
+          60% yuklamada 2.10 ms — ITU-T Y.1541 ning 10 ms chegarasidan <strong>4.8 marta past</strong>.
+        </div>
+      </div>
+
+      <div class="chart-card reveal">
+        <div class="chart-head">
+          <div>
+            <h3>Throughput taqqoslash</h3>
+            <div class="chart-sub">Tabel 3.7 · samaradorlik %</div>
+          </div>
+          <span class="chart-tag">Eng yuqori</span>
+        </div>
+        <div class="chart-canvas-wrap"><canvas id="throughputChart"></canvas></div>
+        <div class="chart-insight">
+          <strong>60% yuklamada</strong> H-DBA 94.6% throughput — SR-DBA dan 9.4 punkt yuqori.
+        </div>
+      </div>
+
+      <div class="chart-card reveal">
+        <div class="chart-head">
+          <div>
+            <h3>Jain adolatlilik indeksi</h3>
+            <div class="chart-sub">Tabel 3.7 · 1.0 = ideal</div>
+          </div>
+          <span class="chart-tag">Adolatli</span>
+        </div>
+        <div class="chart-canvas-wrap"><canvas id="jainChart"></canvas></div>
+        <div class="chart-insight">
+          <strong>80% yuklamada</strong> H-DBA va CR-DBA eng yuqori 0.91 ko'rsatadi —
+          bandwidth ONU lar o'rtasida muvozanatli taqsimlanadi.
+        </div>
+      </div>
+
+      <div class="chart-card reveal wide">
+        <div class="chart-head">
+          <div>
+            <h3>Paket yo'qotish foizi (Packet Loss Rate)</h3>
+            <div class="chart-sub">Tabel 3.8 · ITU-T Y.1541: ≤ 1.0%</div>
+          </div>
+          <span class="chart-tag cyan">4.4× kam (vs CR-DBA)</span>
+        </div>
+        <div class="chart-canvas-wrap"><canvas id="lossChart"></canvas></div>
+        <div class="chart-insight">
+          <strong>60% yuklamada</strong> H-DBA 0.72% loss bilan ITU-T Y.1541 ning 1% chegarasini bajaradi —
+          real tarmoq operatsiyasi uchun muhim natija. CR-DBA esa 3.15% bilan chegarani 3+ marta o'tib ketadi.
+        </div>
+      </div>
+
+    </div>
+
+    <!-- BURST -->
+    <div class="chart-card reveal wide" style="margin-top:24px">
+      <div class="chart-head">
+        <div>
+          <h3>Burst trafik javob tezligi — Stsenariy 3</h3>
+          <div class="chart-sub">Tabel 3.9 · 3× yuklama portlashi tsikl 50→80</div>
+        </div>
+        <span class="chart-tag cyan">2.5× tezroq tiklanish</span>
+      </div>
+
+      <div class="burst-card" style="margin-top:8px">
+        <div>
+          <div class="chart-canvas-wrap tall" style="height:380px"><canvas id="burstChart"></canvas></div>
+        </div>
+        <div class="burst-stats">
+          <div class="burst-stat-card">
+            <div class="label">Burst paytidagi max kechikish</div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--sr)"></span>SR-DBA</span><span class="val">9.2 ms</span></div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--cr)"></span>CR-DBA</span><span class="val">15.4 ms</span></div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--pd)"></span>PD-DBA</span><span class="val">6.8 ms</span></div>
+            <div class="row h-row"><span class="algo-tag"><span class="dot" style="background:var(--cyan)"></span>H-DBA</span><span class="val">5.9 ms ★</span></div>
+          </div>
+          <div class="burst-stat-card winner">
+            <div class="label">Tiklanish tsikllari soni</div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--sr)"></span>SR-DBA</span><span class="val">~25</span></div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--cr)"></span>CR-DBA</span><span class="val">~40</span></div>
+            <div class="row"><span class="algo-tag"><span class="dot" style="background:var(--pd)"></span>PD-DBA</span><span class="val">~18</span></div>
+            <div class="row h-row"><span class="algo-tag"><span class="dot" style="background:var(--cyan)"></span>H-DBA</span><span class="val">~10 ★</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="chart-insight" style="margin-top:24px">
+        <strong>Sirligi:</strong> H-DBA da burst detektor (γ koeffitsienti) trafik 1.5× bashoratdan oshganda
+        darhol ishga tushadi va moslashuvchan α<sub>dyn</sub> EWMA filtrini "tezlatadi". Natijada — 10 tsiklda tiklanish.
+      </div>
+    </div>
+
+    <!-- QoS Section -->
+    <div style="margin-top:80px">
+      <div class="section-tag reveal" style="margin-bottom:14px">3.4.5 · STSENARIY 4 — ARALASH QOS</div>
+      <h2 class="section-title reveal" style="font-size:clamp(28px,4vw,48px);margin-bottom:32px">
+        ITU-T Y.1541 talablari: <em>3/3 bajarildi.</em>
+      </h2>
+
+      <div class="qos-grid">
+
+        <div class="qos-card reveal">
+          <div class="qos-card-head">
+            <div class="qos-icon">
+              <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            </div>
+            <span class="qos-req">≤ 2 ms</span>
+          </div>
+          <div class="qos-name">VoIP</div>
+          <div class="qos-tcont">T-CONT 1 · 64 kbit/s · 160B paket</div>
+          <div class="qos-results">
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--sr)"></span>SR-DBA</span><span class="qos-val qos-pass">1.8 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cr)"></span>CR-DBA</span><span class="qos-val qos-fail">3.1 ms ✗</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--pd)"></span>PD-DBA</span><span class="qos-val qos-pass">1.2 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cyan)"></span>H-DBA</span><span class="qos-val qos-winner">0.9 ms ★</span></div>
+          </div>
+        </div>
+
+        <div class="qos-card reveal">
+          <div class="qos-card-head">
+            <div class="qos-icon">
+              <svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </div>
+            <span class="qos-req">≤ 5 ms</span>
+          </div>
+          <div class="qos-name">Video Strim</div>
+          <div class="qos-tcont">T-CONT 2 · 4 Mbit/s · 1400B paket</div>
+          <div class="qos-results">
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--sr)"></span>SR-DBA</span><span class="qos-val qos-pass">3.2 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cr)"></span>CR-DBA</span><span class="qos-val qos-fail">5.8 ms ✗</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--pd)"></span>PD-DBA</span><span class="qos-val qos-pass">2.6 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cyan)"></span>H-DBA</span><span class="qos-val qos-winner">2.2 ms ★</span></div>
+          </div>
+        </div>
+
+        <div class="qos-card reveal">
+          <div class="qos-card-head">
+            <div class="qos-icon">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <span class="qos-req">≤ 20 ms</span>
+          </div>
+          <div class="qos-name">Internet</div>
+          <div class="qos-tcont">T-CONT 4 · 50% ulush · 64–1500B</div>
+          <div class="qos-results">
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--sr)"></span>SR-DBA</span><span class="qos-val qos-pass">4.1 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cr)"></span>CR-DBA</span><span class="qos-val qos-pass">6.9 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--pd)"></span>PD-DBA</span><span class="qos-val qos-pass">3.5 ms ✓</span></div>
+            <div class="qos-row"><span class="qos-algo"><span class="dot" style="background:var(--cyan)"></span>H-DBA</span><span class="qos-val qos-winner">3.1 ms ★</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Final comparison table -->
+    <div style="margin-top:80px">
+      <div class="section-tag reveal" style="margin-bottom:14px">3.4.6 · TO'LIQ QIYOSIY XULOSA</div>
+      <h2 class="section-title reveal" style="font-size:clamp(28px,4vw,48px);margin-bottom:32px">
+        Yakuniy hisob taxtasi.
+      </h2>
+
+      <div class="compare-table-wrap reveal">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Ko'rsatkich</th>
+              <th>SR-DBA</th>
+              <th>CR-DBA</th>
+              <th>PD-DBA</th>
+              <th class="col-hdba">H-DBA</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Kechikish @ 80%</td><td>7.51 ms</td><td>10.21 ms</td><td>5.80 ms</td><td class="col-hdba">5.10 ms</td></tr>
+            <tr><td>Throughput @ 60%</td><td>85.2%</td><td>80.3%</td><td>94.2%</td><td class="col-hdba">94.6%</td></tr>
+            <tr><td>Jain @ 80%</td><td>0.89</td><td>0.91</td><td>0.87</td><td class="col-hdba">0.91</td></tr>
+            <tr><td>Paket yo'qotish @ 60%</td><td>1.82%</td><td>3.15%</td><td>0.95%</td><td class="col-hdba">0.72%</td></tr>
+            <tr><td>Burst tiklanish tsikllari</td><td>~25</td><td>~40</td><td>~18</td><td class="col-hdba">~10</td></tr>
+            <tr><td>VoIP kechikish @ 60%</td><td>1.8 ms ✓</td><td style="color:var(--danger)">3.1 ms ✗</td><td>1.2 ms ✓</td><td class="col-hdba">0.9 ms ✓</td></tr>
+            <tr><td>Signalizatsiya yuki</td><td>~10%</td><td>~2%</td><td>~2%</td><td class="col-hdba">~3%</td></tr>
+            <tr><td>Hisoblash murakkabligi</td><td>O(N)</td><td>O(N)</td><td style="color:var(--danger)">O(N²)</td><td class="col-hdba">O(N log N)</td></tr>
+            <tr><td>ITU-T Y.1541 muvofiqligi @ 80%</td><td>✓ Ha</td><td style="color:var(--danger)">✗ Yo'q</td><td>✓ Ha</td><td class="col-hdba">✓ Ha</td></tr>
+            <tr><td><strong>Umumiy reyting (9/9)</strong></td><td>5/9</td><td>2/9</td><td>6/9</td><td class="col-hdba">9/9 ★</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CONCLUSION -->
+<section id="conclusion">
+  <div class="section-inner">
+    <div class="conclusion reveal">
+      <div class="section-tag" style="color:var(--gold)">3-BOB · YAKUNIY XULOSA</div>
+      <h2 class="section-title" style="margin-bottom:16px">Nima uchun <em>H-DBA</em>?</h2>
+      <p style="font-size:17px;color:var(--text-2);max-width:780px;line-height:1.55">
+        H-DBA algoritmi mavjud algoritmlarning kuchli tomonlarini birlashtirib,
+        ularning zaif tomonlarini bartaraf etgan holda XG-PON tarmoqlarida
+        bandwidth taqsimotining yangi sifat darajasini ta'minlaydi.
+      </p>
+
+      <ul class="checklist">
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>SR + PD afzalliklari</strong> dinamik β koeffitsienti orqali birlashtirilgan</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>2.5× tezroq burst javob</strong> — 10 tsiklda tiklanish (vs 25 SR-DBA da)</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>−45% kechikish</strong> SR-DBA ga nisbatan barcha yuklanish darajalarida</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>94.6% throughput</strong> 60% yuklamada — eng yuqori ko'rsatkich</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>4.4× kam paket yo'qotish</strong> CR-DBA ga nisbatan (3.15% → 0.72%)</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>ITU-T Y.1541 to'liq mos</strong> VoIP, video, internet xizmatlar uchun</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>O(N log N) murakkablik</strong> — 128 ONU gacha samarali ishlaydi</span>
+        </li>
+        <li>
+          <span class="check"><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+          <span><strong>78 qator sof Python</strong> kod — real OLT qurilmalariga joriy etishga tayyor</span>
+        </li>
+      </ul>
+
+      <div class="divider"></div>
+
+      <p style="font-size:15px;color:var(--text-2);max-width:880px;line-height:1.6;margin-top:8px">
+        H-DBA algoritmi <strong style="color:var(--gold)">O'zbekistonning keng polosali internet infrastrukturasini modernizatsiya qilish</strong>
+        va <strong style="color:var(--cyan)">"Raqamli O'zbekiston — 2030" strategiyasini</strong> amalga oshirishda
+        amaliy qo'llanma bo'la oladi.
+      </p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="footer-inner">
+    <span>© Toshkent Axborot Texnologiyalari Universiteti · 2026</span>
+    <span>Bitiruv Malakaviy Loyihasi · 3-BOB · H-DBA</span>
+  </div>
+</footer>
+
+<script>
+// ====================== Color tokens ==========================
+const C = {
+  cyan: '#2d6e3e', cyanDim: 'rgba(45,110,62,0.15)',
+  sr: '#a14a3c', srDim: 'rgba(161,74,60,0.15)',
+  cr: '#b87333', crDim: 'rgba(184,115,51,0.15)',
+  pd: '#5d6b3a', pdDim: 'rgba(93,107,58,0.15)',
+  grid: 'rgba(28,42,31,0.07)',
+  text: '#4a5446', muted: '#847d68', border: '#d9d1ba',
+  gold: '#9b7d3a'
+};
+
+// =================== Chart.js global config ===================
+Chart.defaults.color = C.text;
+Chart.defaults.borderColor = C.border;
+Chart.defaults.font.family = "'JetBrains Mono', monospace";
+Chart.defaults.font.size = 11;
+Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(28,42,31,0.96)';
+Chart.defaults.plugins.tooltip.titleColor = '#ffffff';
+Chart.defaults.plugins.tooltip.bodyColor = '#ebe6d2';
+Chart.defaults.plugins.tooltip.titleFont = { family:"'Bricolage Grotesque', serif", size:13, weight:'600' };
+Chart.defaults.plugins.tooltip.bodyFont = { family:"'JetBrains Mono', monospace", size:12 };
+Chart.defaults.plugins.tooltip.borderColor = 'rgba(45,110,62,0.4)';
+Chart.defaults.plugins.tooltip.borderWidth = 1;
+Chart.defaults.plugins.tooltip.padding = 12;
+Chart.defaults.plugins.tooltip.cornerRadius = 8;
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.padding = 16;
+Chart.defaults.plugins.legend.labels.boxHeight = 8;
+Chart.defaults.plugins.legend.labels.font = { family:"'JetBrains Mono', monospace", size:11 };
+
+// =================== Data ====================================
+const loads = ['20%','40%','60%','80%','100%'];
+
+const delayData = {
+  sr:  [0.90, 1.20, 3.80, 7.51, 11.80],
+  cr:  [1.20, 1.90, 5.20, 10.21, 14.10],
+  pd:  [0.80, 1.10, 2.40, 5.80, 8.90],
+  hdba:[0.60, 0.90, 2.10, 5.10, 8.20]
+};
+const thrData = {
+  sr:  [100.0, 100.0, 85.2, 63.7, 51.9],
+  cr:  [100.0, 99.8, 80.3, 60.1, 49.0],
+  pd:  [100.0, 99.8, 94.2, 70.7, 57.6],
+  hdba:[100.0, 100.0, 94.6, 70.7, 57.6]
+};
+const jainData = {
+  sr:  [0.97, 0.96, 0.93, 0.89, 0.84],
+  cr:  [0.98, 0.97, 0.95, 0.91, 0.88],
+  pd:  [0.95, 0.94, 0.91, 0.87, 0.84],
+  hdba:[0.97, 0.97, 0.94, 0.91, 0.88]
+};
+const lossData = {
+  sr:  [0.00, 0.00, 1.82, 6.12, 12.4],
+  cr:  [0.00, 0.00, 3.15, 9.87, 17.2],
+  pd:  [0.00, 0.00, 0.95, 4.21, 9.3],
+  hdba:[0.00, 0.00, 0.72, 3.89, 8.8]
+};
+
+// =================== Chart creators ==========================
+function mkLine(canvasId, datasets, options={}){
+  const ctx = document.getElementById(canvasId);
+  if(!ctx) return;
+  return new Chart(ctx, {
+    type:'line',
+    data:{ labels:loads, datasets },
+    options:{
+      responsive:true,
+      maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ position:'top', align:'end' },
+        ...options.plugins
+      },
+      scales:{
+        x:{
+          grid:{ color:C.grid, drawTicks:false },
+          ticks:{ padding:10 },
+          border:{ color:C.border }
+        },
+        y:{
+          grid:{ color:C.grid, drawTicks:false },
+          ticks:{ padding:10 },
+          border:{ display:false },
+          beginAtZero:true,
+          ...options.y
+        }
+      },
+      ...options.rest
+    }
+  });
+}
+
+function lineDs(label, color, data, hilight=false){
+  return {
+    label, data,
+    borderColor: color,
+    backgroundColor: hilight ? color : color+'20',
+    borderWidth: hilight ? 3.5 : 2,
+    tension: 0.35,
+    pointRadius: hilight ? 5 : 3.5,
+    pointBackgroundColor: hilight ? color : '#ffffff',
+    pointBorderColor: color,
+    pointBorderWidth: 2,
+    pointHoverRadius: 7,
+    fill: hilight ? { target:'origin' } : false,
+    backgroundColor: hilight ? color.replace(')', ', 0.08)').replace('rgb', 'rgba') : 'transparent'
+  };
+}
+
+// We need actual rgba for fills since hex doesn't accept transparency in CSS-like, but Chart.js does accept hex+alpha.
+function rgba(hex, a){
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// =================== Delay Chart =============================
+mkLine('delayChart', [
+  { label:'SR-DBA', data:delayData.sr, borderColor:C.sr, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.sr, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'CR-DBA', data:delayData.cr, borderColor:C.cr, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.cr, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'PD-DBA', data:delayData.pd, borderColor:C.pd, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.pd, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'H-DBA ★', data:delayData.hdba, borderColor:C.cyan, backgroundColor:rgba(C.cyan, 0.1), borderWidth:3.5, tension:0.35, pointRadius:5, pointBackgroundColor:C.cyan, pointBorderColor:C.cyan, pointBorderWidth:2, pointHoverRadius:8, fill:true }
+], {
+  plugins:{
+    tooltip:{ callbacks:{ label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(2)} ms` } }
+  },
+  y:{ title:{ display:true, text:'Kechikish (ms)', color:C.muted, font:{ size:11 } } }
+});
+
+// =================== Throughput =================================
+new Chart(document.getElementById('throughputChart'), {
+  type:'bar',
+  data:{
+    labels:loads,
+    datasets:[
+      { label:'SR-DBA', data:thrData.sr, backgroundColor:rgba(C.sr,0.85), borderRadius:6 },
+      { label:'CR-DBA', data:thrData.cr, backgroundColor:rgba(C.cr,0.85), borderRadius:6 },
+      { label:'PD-DBA', data:thrData.pd, backgroundColor:rgba(C.pd,0.85), borderRadius:6 },
+      { label:'H-DBA ★', data:thrData.hdba, backgroundColor:rgba(C.cyan,0.95), borderRadius:6 }
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'top', align:'end' }, tooltip:{ callbacks:{ label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(1)}%` } } },
+    scales:{
+      x:{ grid:{ display:false }, border:{ color:C.border }, ticks:{ padding:8 } },
+      y:{ beginAtZero:true, max:105, grid:{ color:C.grid }, border:{ display:false }, ticks:{ padding:10, callback:v=>v+'%' }, title:{ display:true, text:'Throughput (%)', color:C.muted } }
+    }
+  }
+});
+
+// =================== Jain =================================
+new Chart(document.getElementById('jainChart'), {
+  type:'bar',
+  data:{
+    labels:loads,
+    datasets:[
+      { label:'SR-DBA', data:jainData.sr, backgroundColor:rgba(C.sr,0.85), borderRadius:6 },
+      { label:'CR-DBA', data:jainData.cr, backgroundColor:rgba(C.cr,0.85), borderRadius:6 },
+      { label:'PD-DBA', data:jainData.pd, backgroundColor:rgba(C.pd,0.85), borderRadius:6 },
+      { label:'H-DBA ★', data:jainData.hdba, backgroundColor:rgba(C.cyan,0.95), borderRadius:6 }
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{ position:'top', align:'end' }, tooltip:{ callbacks:{ label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(2)}` } } },
+    scales:{
+      x:{ grid:{ display:false }, border:{ color:C.border }, ticks:{ padding:8 } },
+      y:{ min:0.8, max:1.0, grid:{ color:C.grid }, border:{ display:false }, ticks:{ padding:10, stepSize:0.05 }, title:{ display:true, text:'Jain indeksi', color:C.muted } }
+    }
+  }
+});
+
+// =================== Loss =================================
+mkLine('lossChart', [
+  { label:'SR-DBA', data:lossData.sr, borderColor:C.sr, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.sr, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'CR-DBA', data:lossData.cr, borderColor:C.cr, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.cr, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'PD-DBA', data:lossData.pd, borderColor:C.pd, backgroundColor:'transparent', borderWidth:2, tension:0.35, pointRadius:3.5, pointBackgroundColor:'#ffffff', pointBorderColor:C.pd, pointBorderWidth:2, pointHoverRadius:7 },
+  { label:'H-DBA ★', data:lossData.hdba, borderColor:C.cyan, backgroundColor:rgba(C.cyan,0.1), borderWidth:3.5, tension:0.35, pointRadius:5, pointBackgroundColor:C.cyan, pointBorderColor:C.cyan, pointBorderWidth:2, pointHoverRadius:8, fill:true }
+], {
+  plugins:{
+    tooltip:{ callbacks:{ label: c => `${c.dataset.label}: ${c.parsed.y.toFixed(2)} %` } },
+    annotation: false
+  },
+  y:{ title:{ display:true, text:'Loss rate (%)', color:C.muted } }
+});
+
+// =================== BURST chart (synthesized) ==================
+// Generate burst-period delay curve. Cycles 50-80 = burst, then recovery.
+function genBurst(algo){
+  const cycles = 120;
+  const out = [];
+  const baseline = { sr:1.5, cr:2.0, pd:1.2, hdba:1.0 }[algo];
+  const peak    = { sr:9.2, cr:15.4, pd:6.8, hdba:5.9 }[algo];
+  const recover = { sr:25, cr:40, pd:18, hdba:10 }[algo];
+  for(let t=0;t<cycles;t++){
+    let v = baseline + Math.sin(t*0.5)*0.05 + (Math.random()-0.5)*0.08;
+    if(t>=50 && t<=80){
+      // ramp up then plateau
+      const phase = (t-50)/30;
+      if(phase < 0.3){
+        v = baseline + (peak-baseline) * (phase/0.3);
+      } else {
+        v = peak + Math.sin(t*0.7)*0.4 + (Math.random()-0.5)*0.3;
+      }
+    } else if(t>80 && t<=80+recover){
+      const rphase = (t-80)/recover;
+      v = peak * Math.exp(-rphase*2.5) + baseline*(1-Math.exp(-rphase*2.5));
+      v += (Math.random()-0.5)*0.3;
+    }
+    out.push(Math.max(0.3, v));
+  }
+  return out;
+}
+
+new Chart(document.getElementById('burstChart'), {
+  type:'line',
+  data:{
+    labels: Array.from({length:120},(_,i)=>i),
+    datasets:[
+      { label:'SR-DBA', data:genBurst('sr'), borderColor:C.sr, backgroundColor:'transparent', borderWidth:1.8, tension:0.3, pointRadius:0 },
+      { label:'CR-DBA', data:genBurst('cr'), borderColor:C.cr, backgroundColor:'transparent', borderWidth:1.8, tension:0.3, pointRadius:0 },
+      { label:'PD-DBA', data:genBurst('pd'), borderColor:C.pd, backgroundColor:'transparent', borderWidth:1.8, tension:0.3, pointRadius:0 },
+      { label:'H-DBA ★', data:genBurst('hdba'), borderColor:C.cyan, backgroundColor:rgba(C.cyan,0.12), borderWidth:3, tension:0.3, pointRadius:0, fill:true }
+    ]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    interaction:{ mode:'index', intersect:false },
+    plugins:{
+      legend:{ position:'top', align:'end' },
+      tooltip:{ callbacks:{ label: c=>`${c.dataset.label}: ${c.parsed.y.toFixed(2)} ms`, title: items=>`Tsikl ${items[0].label}` } }
+    },
+    scales:{
+      x:{ grid:{ color:C.grid }, border:{ color:C.border }, ticks:{ padding:8, callback:(v,i)=> (i%20===0 ? v : '') }, title:{ display:true, text:'Tsikl raqami', color:C.muted } },
+      y:{ beginAtZero:true, grid:{ color:C.grid }, border:{ display:false }, ticks:{ padding:10 }, title:{ display:true, text:'Kechikish (ms)', color:C.muted } }
+    }
+  }
+});
+
+// =================== ONU Topology in PON SVG ===================
+(function(){
+  const onuGroup = document.getElementById('onus');
+  const fiberGroup = document.getElementById('fibers');
+  const splitterX = 520, splitterY = 140;
+  const startX = 720, colWidth = 110, rowHeight = 60;
+  const cols = 4, rows = 4;
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const idx = r*cols + c;
+      const x = startX + c*colWidth;
+      const y = 50 + r*rowHeight;
+
+      const rect = document.createElementNS('http://www.w3.org/2000/svg','rect');
+      rect.setAttribute('class','onu');
+      rect.setAttribute('x', x);
+      rect.setAttribute('y', y);
+      rect.setAttribute('width', 80);
+      rect.setAttribute('height', 40);
+      rect.setAttribute('rx', 6);
+      onuGroup.appendChild(rect);
+
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.setAttribute('class','label-small');
+      t.setAttribute('x', x+40);
+      t.setAttribute('y', y+25);
+      t.setAttribute('text-anchor','middle');
+      t.textContent = `ONU ${idx+1}`;
+      onuGroup.appendChild(t);
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+      line.setAttribute('class','fiber');
+      line.setAttribute('x1', splitterX);
+      line.setAttribute('y1', splitterY);
+      line.setAttribute('x2', x);
+      line.setAttribute('y2', y+20);
+      fiberGroup.appendChild(line);
+
+      // Animated pulse
+      const pulse = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      pulse.setAttribute('class','pulse');
+      pulse.setAttribute('r', 2.5);
+      pulse.setAttribute('cx', splitterX);
+      pulse.setAttribute('cy', splitterY);
+      onuGroup.appendChild(pulse);
+
+      const anim = document.createElementNS('http://www.w3.org/2000/svg','animate');
+      anim.setAttribute('attributeName','cx');
+      anim.setAttribute('from', splitterX);
+      anim.setAttribute('to', x);
+      anim.setAttribute('dur', (1.5 + Math.random()*1.5)+'s');
+      anim.setAttribute('repeatCount','indefinite');
+      anim.setAttribute('begin', (idx*0.1)+'s');
+      pulse.appendChild(anim);
+
+      const anim2 = document.createElementNS('http://www.w3.org/2000/svg','animate');
+      anim2.setAttribute('attributeName','cy');
+      anim2.setAttribute('from', splitterY);
+      anim2.setAttribute('to', y+20);
+      anim2.setAttribute('dur', (1.5 + Math.random()*1.5)+'s');
+      anim2.setAttribute('repeatCount','indefinite');
+      anim2.setAttribute('begin', (idx*0.1)+'s');
+      pulse.appendChild(anim2);
+    }
+  }
+})();
+
+// =================== LIVE H-DBA Simulation =====================
+(function(){
+  const N_ONU = 16;
+  const bars = document.getElementById('simBars');
+  const rdAvg = document.getElementById('rdAvg');
+  const rdBuf = document.getElementById('rdBuf');
+  const rdJain= document.getElementById('rdJain');
+  const rdCycle=document.getElementById('rdCycle');
+
+  // Create bars
+  const els = [];
+  for(let i=0;i<N_ONU;i++){
+    const b = document.createElement('div');
+    b.className = 'sim-bar';
+    b.style.height = '20%';
+    bars.appendChild(b);
+    els.push(b);
+  }
+
+  let buffer = new Array(N_ONU).fill(0);
+  let pred   = new Array(N_ONU).fill(50);
+  let gamma  = new Array(N_ONU).fill(0);
+  let cycle  = 0;
+  let burstMode = false;
+  let burstUntil = 0;
+  let running = true;
+
+  const AVAIL = 800; // synthetic units per cycle
+  const ALPHA0 = 0.7, DELTA = 0.04, GAMMA_INC=0.25, GAMMA_DEC=0.08;
+
+  function step(){
+    cycle++;
+    // 1. arrive new traffic
+    for(let i=0;i<N_ONU;i++){
+      let t;
+      if(burstMode && cycle < burstUntil){
+        t = 30 + Math.random()*120 + (Math.random()<0.3 ? Math.random()*100 : 0);
+      } else {
+        t = 20 + Math.random()*30 + (Math.random()<0.15 ? Math.random()*60 : 0);
+      }
+      buffer[i] += t;
+      // 2. burst detect
+      if(t > pred[i]*1.5){
+        gamma[i] = Math.min(gamma[i] + GAMMA_INC, 1.0);
+      } else {
+        gamma[i] = Math.max(gamma[i] - GAMMA_DEC, 0.0);
+      }
+      // 3. beta
+      // 4. compute grants
+    }
+
+    // grants
+    let grants = new Array(N_ONU);
+    let totalG = 0;
+    for(let i=0;i<N_ONU;i++){
+      const beta = Math.min(buffer[i] / (AVAIL/N_ONU + 1e-9), 1.0);
+      const gsr = buffer[i];
+      const gpd = pred[i] * (1 + DELTA + gamma[i]*0.15);
+      grants[i] = beta*gsr + (1-beta)*gpd;
+      totalG += grants[i];
+    }
+    // normalize
+    if(totalG > AVAIL){
+      for(let i=0;i<N_ONU;i++) grants[i] = grants[i] / totalG * AVAIL;
+    }
+    // send
+    for(let i=0;i<N_ONU;i++){
+      const sent = Math.min(buffer[i], grants[i]);
+      const alphaDyn = Math.min(ALPHA0 + gamma[i]*0.15, 1.0);
+      pred[i] = alphaDyn*sent + (1-alphaDyn)*pred[i];
+      buffer[i] = Math.max(0, buffer[i]-sent);
+    }
+
+    // Visualize buffers
+    const maxBuf = Math.max(...buffer, 50);
+    for(let i=0;i<N_ONU;i++){
+      const h = Math.max(6, (buffer[i] / maxBuf) * 100);
+      els[i].style.height = h+'%';
+      els[i].classList.toggle('burst', gamma[i] > 0.3);
+    }
+
+    // Readouts
+    const avgG = grants.reduce((a,b)=>a+b,0) / N_ONU;
+    const totalBuf = buffer.reduce((a,b)=>a+b,0);
+    const sumG = grants.reduce((a,b)=>a+b,0);
+    const sumG2 = grants.reduce((a,b)=>a+b*b,0);
+    const jain = (sumG*sumG) / (N_ONU * sumG2 + 1e-9);
+
+    rdAvg.textContent = avgG.toFixed(0)+' B';
+    rdBuf.textContent = totalBuf.toFixed(0)+' B';
+    rdJain.textContent = jain.toFixed(3);
+    rdCycle.textContent = '#'+cycle;
+  }
+
+  let timer = setInterval(()=>{ if(running) step(); }, 300);
+
+  document.getElementById('simBurst').addEventListener('click', ()=>{
+    burstMode = true;
+    burstUntil = cycle + 30;
+  });
+  document.getElementById('simNormal').addEventListener('click', ()=>{
+    burstMode = false;
+  });
+  document.getElementById('simStop').addEventListener('click', (e)=>{
+    running = !running;
+    e.target.textContent = running ? 'Pauza' : '▶ Davom';
+  });
+})();
+
+// =================== Scroll reveal =============================
+const io = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      e.target.classList.add('visible');
+      io.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+// Stagger the hero reveals so they animate one after another
+document.querySelectorAll('.hero .reveal').forEach((el, i)=>{
+  el.style.transitionDelay = (i*0.12)+'s';
+});
+
+</script>
+</body>
+</html>
